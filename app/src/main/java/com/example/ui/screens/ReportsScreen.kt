@@ -33,16 +33,41 @@ fun ReportsScreen(viewModel: OrderViewModel) {
     val totalPaid = orders.filter { it.isPaid }.sumOf { it.totalPrice }
     val totalPending = orders.filter { !it.isPaid }.sumOf { it.totalPrice }
 
-    // Aggregate client purchases (Ranking)
-    val clientRanking = orders.groupBy { it.clientName }
+    // Period grouping logic
+    val dateFormatDay = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR"))
+    val dateFormatMonth = SimpleDateFormat("MM/yyyy", Locale("pt", "BR"))
+
+    val availableMonths = remember(orders) {
+        orders.map { 
+            if (it.monthKey.isNotBlank()) it.monthKey else dateFormatMonth.format(Date(it.dateMillis))
+        }.distinct().sortedDescending()
+    }
+
+    var selectedRankingMonth by remember { mutableStateOf("Geral") }
+
+    LaunchedEffect(availableMonths) {
+        if (selectedRankingMonth != "Geral" && !availableMonths.contains(selectedRankingMonth)) {
+            selectedRankingMonth = "Geral"
+        }
+    }
+
+    val filteredRankingOrders = remember(orders, selectedRankingMonth) {
+        if (selectedRankingMonth == "Geral") {
+            orders
+        } else {
+            orders.filter { 
+                val mKey = if (it.monthKey.isNotBlank()) it.monthKey else dateFormatMonth.format(Date(it.dateMillis))
+                mKey == selectedRankingMonth
+            }
+        }
+    }
+
+    // Aggregate client purchases (Ranking) for selected period
+    val clientRanking = filteredRankingOrders.groupBy { it.clientName }
         .map { (client, list) ->
             client to list.sumOf { it.totalQuantity }
         }
         .sortedByDescending { it.second }
-
-    // Period grouping logic
-    val dateFormatDay = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR"))
-    val dateFormatMonth = SimpleDateFormat("MM/yyyy", Locale("pt", "BR"))
 
     val periodGroupedData = remember(orders, selectedPeriod) {
         when (selectedPeriod) {
@@ -114,7 +139,7 @@ fun ReportsScreen(viewModel: OrderViewModel) {
                             }
                         }
 
-                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -182,7 +207,7 @@ fun ReportsScreen(viewModel: OrderViewModel) {
                             }
                         }
 
-                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         if (periodGroupedData.isEmpty()) {
                             Text("Nenhum dado de vendas para o período selecionado.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
@@ -236,7 +261,7 @@ fun ReportsScreen(viewModel: OrderViewModel) {
                 }
             }
 
-            // Client Ranking Card
+            // Client Ranking Card (with Month Filter & Winner Highlight)
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
@@ -248,16 +273,69 @@ fun ReportsScreen(viewModel: OrderViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Clientes que Mais Compraram", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Ranking de Clientes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+
+                        val chipOptions = listOf("Geral") + availableMonths
+                        if (chipOptions.size > 1) {
+                            ScrollableTabRow(
+                                selectedTabIndex = chipOptions.indexOf(selectedRankingMonth).coerceAtLeast(0),
+                                edgePadding = 0.dp,
+                                containerColor = Color.Transparent,
+                                divider = {}
+                            ) {
+                                chipOptions.forEach { month ->
+                                    Tab(
+                                        selected = selectedRankingMonth == month,
+                                        onClick = { selectedRankingMonth = month },
+                                        text = { 
+                                            Text(
+                                                text = if (month == "Geral") "Geral" else month,
+                                                fontWeight = if (selectedRankingMonth == month) FontWeight.Bold else FontWeight.Normal
+                                            ) 
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (clientRanking.isNotEmpty() && selectedRankingMonth != "Geral") {
+                            val topClient = clientRanking.first()
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = "🏆 Vencedor(a) de $selectedRankingMonth:",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                        Text(
+                                            text = "${topClient.first} (${topClient.second} trufas) - Ganhou 1 trufa grátis!",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         if (clientRanking.isEmpty()) {
-                            Text("Nenhum dado de cliente ainda.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                            Text("Nenhum dado de cliente para o período selecionado.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 clientRanking.forEachIndexed { index, (client, qty) ->
