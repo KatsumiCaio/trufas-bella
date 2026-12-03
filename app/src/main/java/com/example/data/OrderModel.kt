@@ -10,6 +10,7 @@ data class OrderModel(
     val clientName: String = "",
     val flavorQuantities: Map<String, Int> = emptyMap(), // flavorName -> quantity
     val totalPrice: Double = 0.0,
+    val discount: Double = 0.0,
     val unitPriceSimple: Double = 7.0,
     val unitPriceSpecial: Double = 8.0,
     val paymentMethod: String = "PIX",

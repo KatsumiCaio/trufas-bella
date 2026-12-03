@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.FlavorModel
@@ -34,6 +35,7 @@ fun AddEditOrderDialog(
         clientName: String,
         flavorQuantities: Map<String, Int>,
         totalPrice: Double,
+        discount: Double,
         paymentMethod: String,
         isPaid: Boolean,
         notes: String,
@@ -47,12 +49,16 @@ fun AddEditOrderDialog(
     var paymentMethod by remember { mutableStateOf(orderToEdit?.paymentMethod ?: "PIX") }
     var isPaid by remember { mutableStateOf(orderToEdit?.isPaid ?: false) }
     var notes by remember { mutableStateOf(orderToEdit?.notes ?: "") }
+    var discountStr by remember { mutableStateOf(if ((orderToEdit?.discount ?: 0.0) > 0.0) orderToEdit?.discount.toString() else "") }
 
     val maxWeeks = remember {
         val cal = Calendar.getInstance(Locale("pt", "BR"))
-        cal.getActualMaximum(Calendar.WEEK_OF_MONTH) // Evaluates months with 4 or 5 weeks automatically
+        cal.getActualMaximum(Calendar.WEEK_OF_MONTH)
     }
-    var selectedWeek by remember { mutableStateOf(orderToEdit?.weekOfMonth?.coerceIn(1, maxWeeks) ?: 1) }
+    val currentWeekNum = remember {
+        Calendar.getInstance(Locale("pt", "BR")).get(Calendar.WEEK_OF_MONTH).coerceIn(1, maxWeeks)
+    }
+    var selectedWeek by remember { mutableStateOf(orderToEdit?.weekOfMonth?.coerceIn(1, maxWeeks) ?: currentWeekNum) }
 
     var expandedPayment by remember { mutableStateOf(false) }
     var expandedWeek by remember { mutableStateOf(false) }
@@ -60,10 +66,12 @@ fun AddEditOrderDialog(
     val weekOptions = (1..maxWeeks).toList()
 
     val totalQty = flavorCounts.values.sum()
-    val totalPrice = flavorCounts.entries.sumOf { (flavorName, qty) ->
+    val subtotal = flavorCounts.entries.sumOf { (flavorName, qty) ->
         val price = flavors.find { it.name == flavorName }?.price ?: 7.0
         qty * price
     }
+    val discount = discountStr.toDoubleOrNull() ?: 0.0
+    val totalPrice = (subtotal - discount).coerceAtLeast(0.0)
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -100,7 +108,6 @@ fun AddEditOrderDialog(
                         .testTag("client_name_input")
                 )
 
-                // Week of Month Selector (automatically evaluating months with 4 or 5 weeks)
                 ExposedDropdownMenuBox(
                     expanded = expandedWeek,
                     onExpandedChange = { expandedWeek = !expandedWeek },
@@ -172,6 +179,15 @@ fun AddEditOrderDialog(
 
                 Divider(color = MaterialTheme.colorScheme.outlineVariant)
 
+                OutlinedTextField(
+                    value = discountStr,
+                    onValueChange = { discountStr = it },
+                    label = { Text("Desconto (R$) - Opcional") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -235,19 +251,36 @@ fun AddEditOrderDialog(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text("Quantidade Total:", style = MaterialTheme.typography.bodySmall)
-                            Text("$totalQty unidades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("$totalQty unidades", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("Valor Total:", style = MaterialTheme.typography.bodySmall)
+                        if (discount > 0.0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Subtotal / Desconto:", style = MaterialTheme.typography.bodySmall)
+                                Text("R$ %.2f / - R$ %.2f".format(subtotal, discount), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Valor Total Final:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                             Text("R$ %.2f".format(totalPrice), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -269,6 +302,7 @@ fun AddEditOrderDialog(
                                     clientName,
                                     flavorCounts,
                                     totalPrice,
+                                    discount,
                                     paymentMethod,
                                     isPaid,
                                     notes,

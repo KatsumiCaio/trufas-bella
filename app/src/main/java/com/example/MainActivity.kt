@@ -120,12 +120,13 @@ class MainActivity : ComponentActivity() {
                                     showAddDialog = false
                                     orderToEdit = null
                                 },
-                                onSave = { clientName, flavorQuantities, totalPrice, paymentMethod, isPaid, notes, weekOfMonth ->
+                                onSave = { clientName, flavorQuantities, totalPrice, discount, paymentMethod, isPaid, notes, weekOfMonth ->
                                     if (orderToEdit == null) {
                                         viewModel.insertOrder(
                                             clientName = clientName,
                                             flavorQuantities = flavorQuantities,
                                             totalPrice = totalPrice,
+                                            discount = discount,
                                             paymentMethod = paymentMethod,
                                             isPaid = isPaid,
                                             notes = notes,
@@ -136,6 +137,7 @@ class MainActivity : ComponentActivity() {
                                             clientName = clientName.trim().uppercase(),
                                             flavorQuantities = flavorQuantities,
                                             totalPrice = totalPrice,
+                                            discount = discount,
                                             paymentMethod = paymentMethod,
                                             isPaid = isPaid,
                                             notes = notes,
