@@ -22,6 +22,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class MonthlyData(
+    val month: String,
+    val revenue: Double,
+    val truffles: Int,
+    val paid: Double,
+    val pending: Double
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportsScreen(viewModel: OrderViewModel) {
@@ -36,6 +44,20 @@ fun ReportsScreen(viewModel: OrderViewModel) {
     // Period grouping logic
     val dateFormatDay = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR"))
     val dateFormatMonth = SimpleDateFormat("MM/yyyy", Locale("pt", "BR"))
+
+    val monthlyList = remember(orders) {
+        orders.groupBy {
+            if (it.monthKey.isNotBlank()) it.monthKey else dateFormatMonth.format(Date(it.dateMillis))
+        }.map { (month, list) ->
+            MonthlyData(
+                month = month,
+                revenue = list.sumOf { it.totalPrice },
+                truffles = list.sumOf { it.totalQuantity },
+                paid = list.filter { it.isPaid }.sumOf { it.totalPrice },
+                pending = list.filter { !it.isPaid }.sumOf { it.totalPrice }
+            )
+        }.sortedByDescending { it.month }
+    }
 
     val availableMonths = remember(orders) {
         orders.map { 
@@ -109,7 +131,7 @@ fun ReportsScreen(viewModel: OrderViewModel) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // General Revenue Summary Card
+            // General Revenue Summary Card with Monthly Breakdown
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
@@ -123,7 +145,7 @@ fun ReportsScreen(viewModel: OrderViewModel) {
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Resumo Geral", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Resumo Geral & Mensal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -160,6 +182,58 @@ fun ReportsScreen(viewModel: OrderViewModel) {
                                     .background(Color(0xFFE65100)))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Pendente: R$ %.2f".format(totalPending), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Text("Faturamento e Lucro por Mês", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+
+                        if (monthlyList.isEmpty()) {
+                            Text("Nenhum registro mensal.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                monthlyList.forEach { m ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Mês: ${m.month}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = "R$ %.2f".format(m.revenue),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Trufas: ${m.truffles} und", style = MaterialTheme.typography.bodySmall)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                    Text("Rec: R$ %.2f".format(m.paid), style = MaterialTheme.typography.bodySmall, color = Color(0xFF2E7D32), fontWeight = FontWeight.Medium)
+                                                    Text("Pend: R$ %.2f".format(m.pending), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE65100), fontWeight = FontWeight.Medium)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
